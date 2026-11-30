@@ -16,52 +16,87 @@ import _processInstallStep from '../actions/processInstallStep';
 import _processInstallFinalize from '../actions/processInstallFinalize';
 import _modulesVersions from '../actions/modulesVersions';
 const _upgrade = require('../actions/upgrade');
+const _remove = require('../actions/remove');
 const _exit = require('../actions/exit');
+const _restart = require('../actions/restart');
 import multer from 'multer';
+
+function normalizeHandlers(bound: any): any[] {
+    return Array.isArray(bound) ? bound : [bound];
+}
+
+function makeAdminizerBinder(adminizer: any): (action: any) => any[] {
+    const hasMiddlewareManager =
+        adminizer.middlewareManager &&
+        typeof adminizer.middlewareManager.bindMiddlewares === 'function';
+
+    if (hasMiddlewareManager) {
+        const middlewares = adminizer.config.middlewares ?? [];
+        return (action: any) => normalizeHandlers(adminizer.middlewareManager.bindMiddlewares(middlewares, action));
+    }
+
+    const policies = adminizer.config.policies;
+    return (action: any) => normalizeHandlers(adminizer.policyManager.bindPolicies(policies, action));
+}
 
 export default function bindRoutes(sails: any) {
       const adminizer = sails.hooks.adminpanel.adminizer;
       adminizer.emitter.on('adminizer:loaded', function () {
-        // Adminizer is already loaded when this function is called
-        const policies = adminizer.config.policies;
         const routePrefix = adminizer.config.routePrefix;
-        
+        const bind = makeAdminizerBinder(adminizer);
+
         // Configure multer for file uploads
-        const upload = multer({ 
+        const upload = multer({
             dest: 'installStepper/uploadedImages/',
             limits: {
                 fileSize: 100000000 // 100MB limit
             }
         });
-        
-        // Register routes with proper adminizer policies (including CSRF) and file upload support
+
+        // Register routes with proper adminizer middlewares (including CSRF) and file upload support
         adminizer.app.all(
             `${routePrefix}/install/:id`,
             upload.any(), // Handle any files
-            adminizer.policyManager.bindPolicies(policies, _processInstallStep)
+            ...bind(_processInstallStep)
         );
-        
+
         adminizer.app.all(
             `${routePrefix}/install/:id/finalize`,
-            adminizer.policyManager.bindPolicies(policies, _processInstallFinalize)
+            ...bind(_processInstallFinalize)
         );
-        
+
         // Upgrade route for WebResto modules
         adminizer.app.get(
             `${routePrefix}/modules/upgrade`,
-            adminizer.policyManager.bindPolicies(policies, _upgrade)
+            ...bind(_upgrade)
         );
-        
+
+        // Removal route for WebResto modules
+        adminizer.app.get(
+            `${routePrefix}/modules/remove`,
+            ...bind(_remove)
+        );
+
         // Exit/reboot route
         adminizer.app.get(
             `${routePrefix}/modules/exit`,
-            adminizer.policyManager.bindPolicies(policies, _exit)
+            ...bind(_exit)
+        );
+
+        adminizer.app.get(
+            `${routePrefix}/modules/restart`,
+            ...bind(_restart)
         );
 
         // Managed extensions versions page
         adminizer.app.get(
             `${routePrefix}/modules/versions`,
-            adminizer.policyManager.bindPolicies(policies, _modulesVersions)
+            ...bind(_modulesVersions)
+        );
+
+        adminizer.app.get(
+            `${routePrefix}/modules/catalog`,
+            ...bind(_modulesVersions)
         );
 
         if (!adminizer.config.navbar) {

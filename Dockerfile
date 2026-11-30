@@ -30,9 +30,17 @@ WORKDIR /app
 COPY . .
 
 # Configure Yarn and install dependencies using lock file
-RUN echo "nodeLinker: node-modules" > .yarnrc.yml
+RUN printf "nodeLinker: node-modules\nnpmMinimalAgeGate: 0\n" > .yarnrc.yml
 RUN yarn set version berry || true
-RUN yarn workspaces focus --production
+# Yarn always runs the workspace root's own "postinstall" during install
+# (unlike enableScripts, which only gates scripts of fetched dependencies),
+# and the default "postinstall" builds adminizer — which needs core's
+# devDependencies that aren't installed at this stage. Swap it for
+# "docker:postinstall" (just patch-package) before install runs.
+RUN node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.scripts.postinstall=p.scripts['docker:postinstall'];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+RUN yarn --immutable workspaces focus --production \
+ || (echo "yarn.lock is out of sync with package.json — reinstalling without immutable and refreshing the lock" \
+     && yarn workspaces focus --production)
 RUN rm -rf ./local_modules
 
 ###################################
@@ -40,11 +48,14 @@ RUN rm -rf ./local_modules
 FROM base AS cacher_base_modules
 RUN apk add --no-cache git build-base  && update-ca-certificates
 ENV WEBRESTO_LICENSE=null
+# Seed module profile to bake into the image. Default = minimal (no admin-frontend).
+# Use seeds/modules.full.list (adds admin-frontend) or seeds/modules.demo.list (adds demo data).
+ARG MODULES_LIST=seeds/modules.list
 WORKDIR /app
 COPY . .
 
 RUN sed -i 's/\r$//' /app/.ci/utils/install_webresto_dependencies
-RUN bash /app/.ci/utils/install_webresto_dependencies /app/seeds/modules.list /app/modules $WEBRESTO_LICENSE
+RUN bash /app/.ci/utils/install_webresto_dependencies "/app/${MODULES_LIST}" /app/modules $WEBRESTO_LICENSE
 RUN sed -i 's/\r$//' /app/.ci/utils/bake_admin_frontend
 RUN /app/.ci/utils/bake_admin_frontend
 

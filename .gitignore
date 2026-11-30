@@ -51,6 +51,13 @@ adminizer
 .gitignore
 .pnp.loader.mjs
 .env
+.ai-notes/*
+!.ai-notes/*.plan.md
+.claude
 .ai-notes
 .playwright-mcp
 *.png
+*.jpeg
+ai-notes
+.ai-notes
+restoapp-user-manual

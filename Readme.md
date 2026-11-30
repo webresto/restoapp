@@ -10,7 +10,6 @@ It includes:
 - The Admin Panel for managing content and system settings
 - The RestoCore engine, the e-commerce core for restaurants and local businesses
 
-
 ## Join Our Community
 
 Join our community to get support for everyone interested in food delivery using our restaurant engine. This is the place where restaurateurs and developers collaborate on the restaurant system. Get the latest news and share ideas. Join us!
@@ -23,6 +22,8 @@ Join our community to get support for everyone interested in food delivery using
 
 - [x] **Modular architecture**: Ability to install various modules via the app store to extend the platform's functionality.
 - [x] **Mobile Applications**: Supports mobile applications for iOS and Android platforms, providing users with a convenient way to order food on the go.
+- [x] **Sales Channels**: Accept orders through bots, websites, mobile applications, social media, and assistant skills connected to the platform.
+- [x] **Push Notifications**: Send real-time push notifications to customers, couriers, and staff about order status, promotions, and operational updates.
 - [x] **Installer**: After deploying the system, an installer appears, allowing you to configure various parameters and launch the food delivery site in a short time.
 - [x] **Simple installation with Docker**: The system is provided as a Docker container, ensuring easy deployment and installation without the need for deep programming knowledge.
 - [x] **White Label solution**: Ability to use the project as a White Label solution for your own food delivery service.
@@ -37,6 +38,7 @@ Join our community to get support for everyone interested in food delivery using
 - [x] **Admin Panel**: Access an administrative panel to manage and configure the platform's settings, and oversee business operations.
 - [x] **Visual Programming**: Utilize a visual programming environment to intercept events on both the frontend and backend, allowing for modifications and the implementation of custom features without extensive programming knowledge.
 - [x] **User Dashboard**: Manage all delivery-related information on the website, including menu items, order history, and delivery addresses.
+- [x] **MCP Tools for AI Agents and Server Integrations**: Built-in [Model Context Protocol](docs/mcp.md) layer for both the HTTP MCP server and the internal AI agent. Exposes menu, dishes, image upload, health check, and admin tools that external agents and bots can call over plain HTTP, while server-side agents can invoke the same tools internally without a separate SDK. Extensible via `api/mcp/tools/` or module bootstrap. Disabled by default; enable HTTP access with `MCP_ENABLED=true` or internal agent access with `MCP_INTERNAL_ENABLED=true`.
 
 ## Mobile Application
 
@@ -83,6 +85,16 @@ docker build -t ghcr.io/webresto/restoapp:latest .
 ## Setup
 We currently only support installation via docker. Look at this image [ghcr.io/webresto/restoapp](https://github.com/webresto/restoapp/pkgs/container/restoapp)
 
+### Running from Source
+
+If you run the app directly (e.g. `npx tsx restoapp.js`) instead of via Docker, you must build the admin panel's Vite bundle for `local_modules/core` yourself — the Dockerfile does this during image build (`npm run build:adminizer`), but a plain source checkout does not build it automatically:
+
+```bash
+cd local_modules/core && npm run build:adminizer
+```
+
+Without this step, admin panel pages that load widgets from `local_modules/core` (e.g. `/admin/setup-checklist`) will fail silently in the browser console with `Failed to load module script: ... MIME type of "text/html"`, because the missing static asset falls through to the frontend's catch-all route instead of returning a 404.
+
 ## Usage
 
 
@@ -90,6 +102,21 @@ We currently only support installation via docker. Look at this image [ghcr.io/w
 
 Environment variables are loaded into the container from the `.env` file (case-sensitive).
 
+### Admin panel CAPTCHA (`ENABLE_ADMIN_CAPTCHA`)
+
+The admin login form is protected by a proof-of-work CAPTCHA that the browser has to solve before the form is submitted. It is enabled by default; set `ENABLE_ADMIN_CAPTCHA=false` to turn it off (see `config/adminpanel.js`, key `adminpanel.auth.captcha`). Only the exact value `false` (case-insensitive) disables it — any other value leaves it on, so a typo cannot silently drop the protection. The value is read at boot, so restart the app after changing it. No frontend rebuild is needed: with the CAPTCHA off the server sends an empty task and the login page submits immediately.
+
+**Known problem — login is impossible over plain `http://` on a non-local host.** The CAPTCHA is solved with `crypto.subtle`, which browsers expose only in a *secure context*: `https://`, or `http://localhost` / `http://127.0.0.1`. When the panel is opened over `http://` on a LAN IP or a domain without TLS, `crypto.subtle` is `undefined`, solving fails, and the login button just shows:
+
+```
+Error solving CAPTCHA. Try again.
+```
+
+No amount of retrying helps, and the server logs show no failed login attempt at all, because the request is never sent. If you hit this, pick one:
+
+1. serve the panel over https (the normal fix for production);
+2. open it as `http://localhost:<port>` — e.g. through an SSH tunnel: `ssh -L 8080:localhost:8080 user@server`;
+3. set `ENABLE_ADMIN_CAPTCHA=false` — acceptable for local development, but it removes brute-force protection from the login form, so do not leave it off on a publicly reachable installation.
 
 ### ENV_LIST
 
@@ -98,6 +125,11 @@ Environment variables are loaded into the container from the `.env` file (case-s
 ### RestoApp Modules
 
 To install additional RestoApp modules into the container at startup, add the `/app/webresto-modules.list` file containing the module list, with each module on a new line. Each line will be executed using the `webresto install $line_module` template.
+
+Marketplace channel selection for install and auto-update (`MODULES_AUTO_UPDATE`):
+- `WR_MODULES_CHANNEL=main|staging|any` — explicit channel, always wins;
+- otherwise `STAGING=1` selects `any` (the newest semver version across all marketplace channels — handy for dev stacks);
+- otherwise `main` (stable).
 
 You can find more modules or even upload your own modules from [https://marketplace.restoapp.org/](https://marketplace.restoapp.org/).
 
@@ -113,3 +145,4 @@ You can find more modules or even upload your own modules from [https://marketpl
 ## License
 
 [MIT License](https://opensource.org/licenses/MIT)  Copyright © 2018-2026
+Designed by humans

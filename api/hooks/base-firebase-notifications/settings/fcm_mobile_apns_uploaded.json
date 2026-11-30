@@ -1,0 +1,10 @@
+{
+  "key": "FCM_MOBILE_APNS_UPLOADED",
+  "type": "boolean",
+  "name": "FCM Mobile APNs Uploaded",
+  "description": "Optional user confirmation that an APNs key or certificate is uploaded to Firebase for iOS push delivery.",
+  "tooltip": "Not verified automatically and does not block the channel. Without a correct APNs key in Firebase, iOS push may not be delivered.",
+  "defaultValue": false,
+  "isRequired": false,
+  "module": "base-firebase-notifications"
+}

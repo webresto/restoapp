@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Bootstrap file for OpenAI Data Agent initialization
- * This file is automatically loaded by Sails during bootstrap
+ * Bootstrap file for AI agent initialization.
+ * This file is automatically loaded by Sails during bootstrap.
  */
 module.exports.default = async function (sails) {
   sails.log.debug('Bootstrap > AI Agent initialization starting...');
@@ -12,37 +12,46 @@ module.exports.default = async function (sails) {
     try {
       const adminizer = sails.hooks.adminpanel.adminizer;
 
-      // Check if AI Assistant is enabled in config
       if (!adminizer.config.aiAssistant?.enabled) {
-        sails.log.info('Bootstrap > AI Assistant is disabled in config. Skipping agent registration.');
+        sails.log.info('Bootstrap > AI Assistant disabled in config; skipping OpenHarness initialization.');
         return;
       }
 
-      sails.log.info('Bootstrap > Registering OpenAI Data Agent...');
+      if (!adminizer.aiAssistantHandler) {
+        sails.log.warn('Bootstrap > AI Assistant handler is unavailable; skipping OpenHarness initialization.');
+        return;
+      }
 
-      // Dynamic import to avoid loading OpenAI dependencies when AI assistant is disabled
-      const {OpenAiDataAgentService} = require('../../lib/ai/OpenAiDataAgentService');
-      const openAiAgent = new OpenAiDataAgentService(adminizer);
+      // Connection manager: resolves setting/env keys or self-registers through
+      // the LiteLLM frontend broker (with retries) when no key exists yet.
+      const {OpenHarnessConnectionManager} = require('../../lib/ai/OpenHarnessConnectionManager');
+      const {LlmLimitsService} = require('../../lib/ai/LlmLimitsService');
+      const connectionManager = new OpenHarnessConnectionManager();
+      const limitsService = new LlmLimitsService();
+      adminizer.openHarnessConnectionManager = connectionManager;
+      adminizer.openHarnessLimitsService = limitsService;
 
-      if (openAiAgent.isEnabled()) {
-        adminizer.aiAssistantHandler.registerModel(openAiAgent);
+      const {OpenHarnessDataAgentService} = require('../../lib/ai/OpenHarnessDataAgentService');
+      // The agent owns the connection + limits readouts the assistant panel
+      // polls (getConnectionStatus / getLimits), so both are handed to it.
+      const openHarnessAgent = new OpenHarnessDataAgentService(adminizer, connectionManager, limitsService);
 
-        // Update config to include the agent
-        if (adminizer.config.aiAssistant) {
-          const declaredModels = new Set(adminizer.config.aiAssistant.models ?? []);
-          declaredModels.add(openAiAgent.id);
-          adminizer.config.aiAssistant.models = Array.from(declaredModels);
+      // The agent is registered even before a key is available: the admin page
+      // shows a registration loader (driven by /api/openharness/status) until
+      // the manager reports ready.
+      adminizer.aiAssistantHandler.registerModel(openHarnessAgent);
+      adminizer.openHarnessAgentService = openHarnessAgent;
+      const declaredModels = new Set(adminizer.config.aiAssistant.models ?? []);
+      declaredModels.add(openHarnessAgent.id);
+      adminizer.config.aiAssistant.models = Array.from(declaredModels);
+      sails.log.debug(`Bootstrap > OpenHarness agent registered with ID: ${openHarnessAgent.id}`);
 
-          // Set as default model if no default is set or if default is 'dummy'
-          if (!adminizer.config.aiAssistant.defaultModel || adminizer.config.aiAssistant.defaultModel === 'dummy') {
-            adminizer.config.aiAssistant.defaultModel = openAiAgent.id;
-          }
-        }
-
-        sails.log.debug(`Bootstrap > OpenAI data agent successfully registered with ID: ${openAiAgent.id}`);
+      await connectionManager.init();
+      const status = connectionManager.getStatus();
+      if (status.state === 'ready') {
+        sails.log.info(`Bootstrap > OpenHarness connected (${status.source} key, ${status.provider} @ ${status.baseUrl})`);
       } else {
-        sails.log.warn('Bootstrap > Skipping OpenAI data agent registration because OPENAI_API_KEY is missing.');
-        sails.log.warn('Bootstrap > Please set OPENAI_API_KEY environment variable to enable the agent.');
+        sails.log.warn(`Bootstrap > OpenHarness is not connected yet (${status.state}${status.lastError ? `: ${status.lastError}` : ''}). Registration keeps retrying in the background.`);
       }
     } catch (error) {
       sails.log.error('Bootstrap > Failed to initialize AI Agent:', error);

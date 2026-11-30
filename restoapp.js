@@ -17,7 +17,27 @@
  * The same command-line arguments are supported, e.g.:
  * `node app.js --silent --port=80 --prod`
  */
+try {
+  require("dotenv").config();
+} catch (error) {
+  console.error("Failed to load .env via dotenv", error);
+}
+
 const fs = require('fs');
+const path = require('path');
+
+// If `.sailsrc` is missing (e.g. first run, fresh clone), seed it from `.sailsrc.default`
+// so `rc('sails')` below has a config file to read.
+try {
+  const sailsrcPath = path.join(__dirname, '.sailsrc');
+  const sailsrcDefaultPath = path.join(__dirname, '.sailsrc.default');
+  if (!fs.existsSync(sailsrcPath) && fs.existsSync(sailsrcDefaultPath)) {
+    fs.copyFileSync(sailsrcDefaultPath, sailsrcPath);
+    console.log('.sailsrc not found, copied default from .sailsrc.default');
+  }
+} catch (error) {
+  console.error('Failed to copy .sailsrc from .sailsrc.default', error);
+}
 
 Error.stackTraceLimit = 50;
 
@@ -31,8 +51,13 @@ const legacySystemModules = [
   `${process.cwd()}/@webresto/graphql`,
 ].filter((modulePath) => fs.existsSync(modulePath));
 
+const installedSystemModules = [
+  `${process.cwd()}/node_modules/@webresto/core`,
+  `${process.cwd()}/node_modules/@webresto/graphql`,
+].filter((modulePath) => fs.existsSync(modulePath));
+
 // Prefer workspace-local modules while developing; fallback to legacy @webresto/* paths.
-process.env.MM_SYSTEM_MODULES = [...localSystemModules, ...legacySystemModules].join(";");
+process.env.MM_SYSTEM_MODULES = [...localSystemModules, ...legacySystemModules, ...installedSystemModules].join(";");
 
 process.env.ADMINPANEL_LAZY_GEN_ADMIN_DISABLE="1"
 
@@ -41,10 +66,6 @@ process.env.ADMINPANEL_LAZY_GEN_ADMIN_DISABLE="1"
 //     process.env.APP_NAME ? process.env.APP_NAME :
 //       process.env.HOSTNAME ? process.env.HOSTNAME :
 //         process.env.RESTOCORE_URL ? process.env.RESTOCORE_URL.replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9-_]/g, '-').toLowerCase() : "";
-
-process.env.LOKI_LABEL_APP_NAME = process.env.LOKI_LABEL_APP_NAME ? process.env.LOKI_LABEL_APP_NAME : `restocore-${process.env.PROJECT_NAME}-${process.env.NODE_ENV}`
-process.env.LOKI_LABEL_SOURCE = "restocore";
-process.env.LOKI_LABEL_RESTOAPP = process.env.LOKI_LABEL_RESTOAPP ? process.env.LOKI_LABEL_RESTOAPP : `restoapp-${process.env.PROJECT_NAME}-${process.env.NODE_ENV}-${process.env.STAGING}-${(new Date).toISOString().split('T')[0]}`
 
 // if (process.env.NODE_ENV !== "production") {
 //   process.env.DEV = process.env.DEV !== undefined? process.env.DEV:"TRUE"
@@ -114,7 +135,9 @@ try {
   var config = rc("sails");
   config.hooks = config.hooks || {};
   config.hooks['app-manager-proto'] = require('./api/hooks/app-manager-proto/index.js')
+  config.hooks['base-firebase-notifications'] = require('./api/hooks/base-firebase-notifications/index.js')
+  config.hooks['openharness-ui'] = require('./api/hooks/openharness-ui/index.js')
   sails.lift(config);
 } catch (error) {
-  console.log.error(error);
+  console.error(error);
 }
