@@ -181,8 +181,10 @@ const child = spawn(process.execPath, ['--import', 'tsx', path.join(root, 'resto
     DEFAULT_OTP: '123456',
     ENABLE_ADMIN_CAPTCHA: 'false',
     RESTOCORE_URL: local,
-    FRONTEND_CHECKOUT_PAGE: `${local}/checkout`,
-    FRONTEND_ORDER_PAGE: `${local}/order`,
+    // the payment returns the customer to the storefront of the stand (layout2, `npm run dev:hp`): the core adds the
+    // short id of the order to FRONTEND_ORDER_PAGE, the page of the order reads it from ?shortId=
+    FRONTEND_CHECKOUT_PAGE: 'http://localhost:17970/checkout',
+    FRONTEND_ORDER_PAGE: 'http://localhost:17970/order?shortId=',
   },
 })
 
