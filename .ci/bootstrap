@@ -188,14 +188,25 @@ if [[ "${DATASTORE}" == "postgres" ]]; then
     export PG_PASSWORD=${PG_PASSWORD:-postgres}
 
     # install client
-    log_info "Checking for 'pg_dump' availability"
-    if ! command -v pg_dump &> /dev/null; then
-        log_info "pg_dump command not found - installing postgresql-client"
-        apk add postgresql-client
+    # The image ships postgresql-client (Dockerfile). The runtime install is a fallback for
+    # images built without it and needs outbound network: bounded by a timeout and not fatal
+    # here, so a start without egress (an upgrade behind a firewall) fails below with a clear
+    # message instead of hanging forever in apk.
+    log_info "Checking for 'psql' and 'pg_dump' availability"
+    if ! command -v pg_dump &> /dev/null || ! command -v psql &> /dev/null; then
+        PG_CLIENT_INSTALL_TIMEOUT=${PG_CLIENT_INSTALL_TIMEOUT:-60}
+        log_info "postgresql-client not found - installing (timeout ${PG_CLIENT_INSTALL_TIMEOUT}s)"
+        if ! timeout "$PG_CLIENT_INSTALL_TIMEOUT" apk add --no-cache postgresql-client; then
+            log_warn "postgresql-client install failed (no outbound network?)"
+        fi
     else
-        log_info "pg_dump is available"
+        log_info "psql and pg_dump are available"
     fi
-    
+    if ! command -v psql &> /dev/null; then
+        log_error "psql is not available - cannot wait for the database or run migrations"
+        exit_or_sleep 1
+    fi
+
     wait_for_database() {
         local max_attempts=10
         local attempt=1
@@ -221,6 +232,12 @@ if [[ "${DATASTORE}" == "postgres" ]]; then
     log_info "Checking POSTGRES_BACKUP ('$POSTGRES_BACKUP')"
     if [[ "$(parse_boolean "$POSTGRES_BACKUP" "true")" == "true" ]]; then
         log_info "POSTGRES_BACKUP enabled - will attempt backup/restore operations"
+        # Never migrate without the backup that was asked for. Starting without one is an
+        # explicit decision: POSTGRES_BACKUP=false.
+        if ! command -v pg_dump &> /dev/null; then
+            log_error "pg_dump is not available - refusing to start without the pre-migration backup (set POSTGRES_BACKUP=false to skip it)"
+            exit_or_sleep 1
+        fi
         wait_for_database
 
         POSTGRES_BACKUP_PATH=${POSTGRES_BACKUP_PATH:-"/backup"}

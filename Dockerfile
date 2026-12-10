@@ -120,7 +120,11 @@ ENV COMMIT_HASH=$COMMIT_HASH
 ARG CONTAINER_VERSION=
 ENV CONTAINER_VERSION=$CONTAINER_VERSION
 
-RUN apk add --no-cache nginx
+# postgresql-client (psql, pg_dump) is baked in: .ci/bootstrap needs it for the DB wait,
+# the pre-migration backup and the schema setup. Installing it at container start made
+# every first start depend on outbound network - an upgrade behind a firewall hung or
+# crash-looped before the migrations.
+RUN apk add --no-cache nginx postgresql-client
 RUN npm i -g pm2 tsx typescript
 COPY .ci/config/nginx.conf /etc/nginx/nginx.conf
 COPY .ci/config/maintenance.html /var/lib/html/maintenance.html
