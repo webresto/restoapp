@@ -80,9 +80,10 @@ module.exports = {
       return { source: 'none', identities: 0, primaryPhones: 0, batches: 0 };
     }
 
-    // Must yield: uid, login, phone (text).
+    // Must yield: uid, login, phone (json - authidentity.phone is json; an older
+    // text column still accepts it through the assignment cast).
     const sourceName = 'user.login';
-    const source = `SELECT "id" AS uid, "login" AS login, "phone"::text AS phone FROM "user" WHERE "login" IS NOT NULL`;
+    const source = `SELECT "id" AS uid, "login" AS login, "phone"::json AS phone FROM "user" WHERE "login" IS NOT NULL`;
 
     // Resume from the checkpoint of an interrupted run ('' sorts before any
     // non-empty text id, so the first batch starts at the beginning).
@@ -100,11 +101,13 @@ module.exports = {
       if (!batch.rows.length) break;
       const uids = batch.rows.map((row) => row.uid);
 
+      // $3 is cast explicitly: linkedAt is double precision, createdAt/updatedAt
+      // are bigint, and postgres cannot deduce one type for a shared parameter.
       const identities = await sql(
         `INSERT INTO "authidentity"
            ("id", "provider", "externalId", "user", "phone", "proof", "linkedAt", "linkedVia", "createdAt", "updatedAt")
          SELECT gen_random_uuid()::text, 'phone', regexp_replace(s.login, '\\D', '', 'g'),
-                s.uid, s.phone, $2, $3, $4, $3, $3
+                s.uid, s.phone, $2::json, $3::bigint, $4, $3::bigint, $3::bigint
          FROM (${source}) s
          WHERE s.uid = ANY($1::text[]) AND regexp_replace(s.login, '\\D', '', 'g') <> ''
          ON CONFLICT ("provider", "externalId") DO NOTHING`,
