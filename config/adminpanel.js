@@ -65,7 +65,7 @@ module.exports.adminpanel = {
     {
       // A group that exists already keeps its rights: on a running server they are ticked in the group's form.
       name: 'Marketer',
-      description: 'Manages promotions, promo codes, the site\'s menus, pages and banners, the sign-in methods, scheduled maintenance, sees the orders report',
+      description: 'Manages promotions, promo codes, the cart\'s recommendations, the site\'s menus, pages and banners, the sign-in methods, scheduled maintenance, sees the orders report',
       tokens: [
         'access-to-adminpanel',
         'widgets',
@@ -77,6 +77,7 @@ module.exports.adminpanel = {
         'widget-site-link',
         'promocodes-manager',
         'promotions-manager',
+        'recommendations-manager',
         'orders-report',
         'maintenance-manager',
         'navigation-manager',
