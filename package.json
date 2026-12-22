@@ -4,10 +4,10 @@
   "description": "RestoApp",
   "keywords": [],
   "overrides": {
-    "adminizer": "5.2.0-build.36"
+    "adminizer": "5.2.0-build.37"
   },
   "resolutions": {
-    "adminizer": "5.2.0-build.36"
+    "adminizer": "5.2.0-build.37"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.30",
