@@ -41,14 +41,25 @@ function detectView() {
   return "mobile";
 }
 
+function requireAdminApi() {
+  const adminApi = window.JSComponents?.adminApi || window.adminApi;
+  if (!adminApi) throw new Error("adminApi is not available");
+  return adminApi;
+}
+
 async function apiRequest(path, options = {}) {
-  const response = await window.axios({
-    url: `${getBaseAdminPath()}${path}`,
-    method: options.method || "GET",
-    data: options.body,
+  const adminApi = requireAdminApi();
+  const method = (options.method || "GET").toLowerCase();
+  if (typeof adminApi[method] !== "function") {
+    throw new Error(`adminApi.${method} is not available`);
+  }
+  const url = `${getBaseAdminPath()}${path}`;
+  const config = {
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    withCredentials: true,
-  });
+  };
+  const response = ["get", "delete"].includes(method)
+    ? await adminApi[method](url, config)
+    : await adminApi[method](url, options.body, config);
   return response.data;
 }
 
@@ -94,13 +105,35 @@ function createTranslator(messages) {
   };
 }
 
+function parseErrorData(error) {
+  const data = error?.response?.data;
+  if (typeof data === "string") {
+    const text = data.trim();
+    if (text && !text.startsWith("<")) {
+      try {
+        return JSON.parse(text);
+      } catch (_err) {
+        return text;
+      }
+    }
+  }
+  return data;
+}
+
 function errorMessage(error, fallback) {
-  return error?.response?.data?.error || error?.message || fallback;
+  const data = parseErrorData(error);
+  if (data && typeof data === "object") {
+    return data.error || data.message || error?.message || fallback;
+  }
+  if (typeof data === "string" && data.length <= 300) {
+    return data;
+  }
+  return error?.message || fallback;
 }
 
 function errorDetails(error) {
-  const data = error?.response?.data;
-  const detail = data && (data.details || data.detail);
+  const data = parseErrorData(error);
+  const detail = data && typeof data === "object" && (data.details || data.detail);
   const status = error?.response?.status;
   const parts = [];
 
@@ -109,6 +142,8 @@ function errorDetails(error) {
     parts.push(typeof detail === "string" ? detail : JSON.stringify(detail, null, 2));
   } else if (data && typeof data === "object" && Object.keys(data).length > 0) {
     parts.push(JSON.stringify(data, null, 2));
+  } else if (typeof data === "string" && data) {
+    parts.push(data);
   }
 
   return parts.join("\n\n");
