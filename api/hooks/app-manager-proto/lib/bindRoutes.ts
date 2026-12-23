@@ -50,7 +50,7 @@ export default function bindRoutes(sails: any) {
             id: 'modules-process-upgrade',
             name: 'Extensions',
             description: 'Access to the Extensions page: the modules, their update, removal and the restart',
-            department: 'Store',
+            department: 'System',
         });
 
         // Configure multer for file uploads
@@ -121,7 +121,7 @@ export default function bindRoutes(sails: any) {
                 title: 'Extensions',
                 link: `${routePrefix}/modules/versions`,
                 icon: 'extension',
-                section: 'Store',
+                section: 'System',
                 accessRightsToken: 'modules-process-upgrade'
             });
         }
