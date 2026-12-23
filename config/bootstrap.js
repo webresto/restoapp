@@ -36,6 +36,15 @@ module.exports.bootstrap = async function (cb) {
     sails.log.error("Unhandled promise rejection (safety net):", reason);
   });
 
+  // Hide the technical MobileDevice model (registered by app-mobile-api on dev-2.8)
+  // from the admin navbar and link registry without removing the model itself.
+  for (const models of [sails.hooks.adminpanel?.adminizer?.config?.models, sails.config.adminpanel?.models]) {
+    const mobileDevice = models?.mobiledevice;
+    if (mobileDevice && typeof mobileDevice === "object") {
+      mobileDevice.navbar = { ...(mobileDevice.navbar ?? {}), visible: false };
+    }
+  }
+
   // Node-RED is optional. A weak or invalid NODE_RED_TOKEN disables Node-RED
   // alone; it must NOT abort the rest of bootstrap (module config/bootstrap.js
   // files, MCP tool registration and so on). So the gate below only SKIPS the
