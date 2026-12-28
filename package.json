@@ -49,6 +49,7 @@
   },
   "scripts": {
     "dev": "npx tsx ./restoapp",
+    "dev:catalog-meta": "node scripts/dev-catalog-meta-demo.mjs",
     "dev:hmr": "node scripts/dev-hmr.mjs",
     "dev:pg": "node scripts/dev-postgres.mjs",
     "db:dev": "db-migrate up:all --env dev",

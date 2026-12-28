@@ -270,6 +270,16 @@ module.exports.bootstrap = async function (cb) {
     sails.log.error(error);
   }
 
+  if (process.env.SEED_CATALOG_META_DEMO === "1") {
+    try {
+      const { seedCatalogMetaDemo } = require("@webresto/core/lib/catalog-meta/demo-seed");
+      const summary = await seedCatalogMetaDemo();
+      sails.log.info("🌱 CatalogMeta demo seeded:", summary);
+    } catch (error) {
+      sails.log.error("🌱❌ CatalogMeta demo seed error:", error);
+    }
+  }
+
   cb();
 };
 
